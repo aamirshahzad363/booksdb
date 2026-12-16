@@ -1,0 +1,6 @@
+@BooksDb.Api_HostAddress = http://localhost:5098
+
+GET {{BooksDb.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
