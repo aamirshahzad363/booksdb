@@ -4,12 +4,13 @@ using BooksDb.Api.Models;
 using BooksDb.Api.Utilities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace BooksDb.Api.Controllers;
 
 [ApiController]
 [Route("api/books")]
-public sealed class BooksController(BookRepository books) : ControllerBase
+public sealed class BooksController(BookRepository books, UserRepository users) : ControllerBase
 {
     [AllowAnonymous]
     [HttpGet]
@@ -44,12 +45,16 @@ public sealed class BooksController(BookRepository books) : ControllerBase
     public async Task<IActionResult> HeadById(long id, CancellationToken cancellationToken) =>
         await books.GetByIdAsync(id, cancellationToken) is null ? NotFound() : Ok();
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     public async Task<ActionResult<BookResponse>> Create(
         BookWriteRequest request,
         CancellationToken cancellationToken)
     {
+        if (!await IsCurrentAdminAsync(cancellationToken))
+        {
+            return Forbid();
+        }
         if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Author))
         {
             return BadRequest(new ProblemDetails
@@ -65,13 +70,17 @@ public sealed class BooksController(BookRepository books) : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = book.Id }, book);
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPut("{id:long}")]
     public async Task<ActionResult<BookResponse>> Replace(
         long id,
         BookWriteRequest request,
         CancellationToken cancellationToken)
     {
+        if (!await IsCurrentAdminAsync(cancellationToken))
+        {
+            return Forbid();
+        }
         if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Author))
         {
             return BadRequest(new ProblemDetails
@@ -86,13 +95,17 @@ public sealed class BooksController(BookRepository books) : ControllerBase
         return book is null ? NotFound() : Ok(book);
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpPatch("{id:long}")]
     public async Task<ActionResult<BookResponse>> Patch(
         long id,
         JsonElement patch,
         CancellationToken cancellationToken)
     {
+        if (!await IsCurrentAdminAsync(cancellationToken))
+        {
+            return Forbid();
+        }
         var errors = JsonPatchValidator.Validate(patch, new Dictionary<string, Func<JsonElement, string?>>
         {
             ["title"] = value => JsonPatchValidator.String(value, 255, required: true),
@@ -112,10 +125,17 @@ public sealed class BooksController(BookRepository books) : ControllerBase
         return book is null ? NotFound() : Ok(book);
     }
 
-    [Authorize]
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{id:long}")]
-    public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken) =>
-        await books.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
+    public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
+    {
+        if (!await IsCurrentAdminAsync(cancellationToken))
+        {
+            return Forbid();
+        }
+
+        return await books.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
+    }
 
     [AllowAnonymous]
     [HttpOptions]
@@ -131,5 +151,16 @@ public sealed class BooksController(BookRepository books) : ControllerBase
     {
         Response.Headers["Allow"] = "GET, HEAD, PUT, PATCH, DELETE, OPTIONS";
         return NoContent();
+    }
+
+    private async Task<bool> IsCurrentAdminAsync(CancellationToken cancellationToken)
+    {
+        if (!long.TryParse(User.FindFirstValue("sub"), out var userId))
+        {
+            return false;
+        }
+
+        var profile = await users.GetByIdAsync(userId, cancellationToken);
+        return profile?.Role == "Admin";
     }
 }

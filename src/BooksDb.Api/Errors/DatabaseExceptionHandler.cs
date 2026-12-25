@@ -13,8 +13,28 @@ public sealed class DatabaseExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
-        if (exception is not PostgresException postgresException ||
-            postgresException.SqlState != PostgresErrorCodes.UniqueViolation)
+        if (exception is not PostgresException postgresException)
+        {
+            return false;
+        }
+
+        if (postgresException.SqlState == "P0001")
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+            await problemDetailsService.WriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = httpContext,
+                ProblemDetails = new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "Cannot demote administrator",
+                    Detail = postgresException.MessageText
+                }
+            });
+            return true;
+        }
+
+        if (postgresException.SqlState != PostgresErrorCodes.UniqueViolation)
         {
             return false;
         }

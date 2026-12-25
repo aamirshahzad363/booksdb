@@ -88,6 +88,74 @@ public sealed class UserRepository(StoredProcedureClient procedures)
         return result?.GetProperty("updated").GetBoolean() ?? false;
     }
 
+    public async Task<bool> ChangePasswordAsync(
+        long id,
+        string passwordHash,
+        CancellationToken cancellationToken)
+    {
+        var result = await procedures.CallJsonAsync(
+            "public.api_users_change_password",
+            cancellationToken,
+            Parameter("p_id", NpgsqlDbType.Bigint, id),
+            Parameter("p_password_hash", NpgsqlDbType.Text, passwordHash));
+
+        return result?.GetProperty("changed").GetBoolean() ?? false;
+    }
+
+    public async Task<IReadOnlyList<AdminUserProfile>> ListAsync(
+        string? search,
+        CancellationToken cancellationToken)
+    {
+        var result = await procedures.CallJsonAsync(
+            "public.api_users_list",
+            cancellationToken,
+            Parameter("p_search", NpgsqlDbType.Text, search));
+
+        return StoredProcedureClient.Deserialize<List<AdminUserProfile>>(result) ?? [];
+    }
+
+    public async Task<AdminUserProfile?> CreateAsync(
+        AdminCreateUserRequest request,
+        string passwordHash,
+        CancellationToken cancellationToken)
+    {
+        var result = await procedures.CallJsonAsync(
+            "public.api_users_admin_create",
+            cancellationToken,
+            Parameter("p_username", NpgsqlDbType.Varchar, request.Username.Trim()),
+            Parameter("p_email", NpgsqlDbType.Varchar, request.Email.Trim().ToLowerInvariant()),
+            Parameter("p_password_hash", NpgsqlDbType.Text, passwordHash),
+            Parameter("p_first_name", NpgsqlDbType.Varchar, request.FirstName.Trim()),
+            Parameter("p_last_name", NpgsqlDbType.Varchar, request.LastName.Trim()),
+            Parameter("p_must_change_password", NpgsqlDbType.Boolean, request.MustChangePassword));
+
+        return StoredProcedureClient.Deserialize<AdminUserProfile>(result);
+    }
+
+    public async Task<AdminUserProfile?> PromoteAsync(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var result = await procedures.CallJsonAsync(
+            "public.api_users_promote",
+            cancellationToken,
+            Parameter("p_id", NpgsqlDbType.Bigint, id));
+
+        return StoredProcedureClient.Deserialize<AdminUserProfile>(result);
+    }
+
+    public async Task<AdminUserProfile?> DemoteAsync(
+        long id,
+        CancellationToken cancellationToken)
+    {
+        var result = await procedures.CallJsonAsync(
+            "public.api_users_demote",
+            cancellationToken,
+            Parameter("p_id", NpgsqlDbType.Bigint, id));
+
+        return StoredProcedureClient.Deserialize<AdminUserProfile>(result);
+    }
+
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken)
     {
         var result = await procedures.CallJsonAsync(

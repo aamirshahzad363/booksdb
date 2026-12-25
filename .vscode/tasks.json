@@ -1,0 +1,27 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run BooksDb API",
+			"type": "shell",
+			"command": "bash",
+			"args": [
+				"-lc",
+				"Jwt__SigningKey=\"$(openssl rand -base64 48)\" ASPNETCORE_ENVIRONMENT=Development /usr/local/share/dotnet/dotnet run --project src/BooksDb.Api --launch-profile http"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "Run Bluebird Books frontend",
+			"type": "shell",
+			"command": "bash",
+			"args": [
+				"-lc",
+				"cd src/BooksDb.Web && VITE_API_BASE_URL=http://localhost:5098 npm run dev -- --host 127.0.0.1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}
